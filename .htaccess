@@ -1,0 +1,16 @@
+<IfModule mod_mime.c>
+AddType image/webp .webp
+AddType text/javascript .js
+AddType application/json .json
+</IfModule>
+<IfModule mod_deflate.c>
+AddOutputFilterByType DEFLATE text/html text/javascript application/javascript application/json
+</IfModule>
+# السماح بعرض الموديل جوه بوابة البستاني (Google Apps Script)
+<IfModule mod_headers.c>
+Header always unset X-Frame-Options
+Header always set Content-Security-Policy "frame-ancestors 'self' https://script.google.com https://*.googleusercontent.com https://albostany.com.eg https://*.albostany.com.eg"
+<FilesMatch "\.(json|webp|jpg|png|js)$">
+Header set Cache-Control "public, max-age=604800"
+</FilesMatch>
+</IfModule>
