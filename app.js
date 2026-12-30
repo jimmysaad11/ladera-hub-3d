@@ -586,3 +586,53 @@ function frame(now, fdt) {
 $('#bar i').style.width = '100%'; $('#pct').textContent = '100%'; frame(performance.now(), .016); document.body.dataset.ready = 1; document.body.dataset.mode = 'air'; { const h = location.hash.slice(1); if (PANO.some(z => z[1].some(q => q[0] === h))) setTimeout(() => open360(h), 0); }
 if (TEST) window.T = { market: loadMarket, khan: loadKhan, arcade: () => loadArcade(), AR0, KN0, U_, MF, people, trains, go, enter, camera, orbit, P, wk, renderer, run: (n = 1, dt = .033) => { for (let i = 0; i < n; i++) frame(performance.now(), dt); return renderer.info.render; }, set: (a, b) => { setMode('air'); fly = null; camera.position.copy(P(...a)); orbit.target.copy(P(...b)); orbit.update(); } };
 else { renderer.setAnimationLoop(t => frame(t)); if (!phone) setTimeout(() => loadMarket().then(loadKhan).then(loadArcade), 1500); }
+
+// ------------------------------------------------------------ حالة الوحدات: بتوصل من بوابة البستاني (postMessage) وبتتلوّن على مناسيب الأدوار
+{
+  const U = { g: new THREE.Group(), list: [], st: null, fl: 'G0', on: true, ready: false };
+  scene.add(U.g); U.g.visible = false;
+  const COL = { A: 0x19a34f, R: 0xf2b20c, S: 0xd0192a, X: 0x8a8f96 }, LBL = { A: 'متاحة', R: 'محجوزة', S: 'مباعة', X: 'مش معروضة' };
+  const FL = [['R02', 'الثاني'], ['R01', 'الأول'], ['G0', 'الأرضي'], ['G1', 'G1'], ['G2', 'G2']];
+  const mats = {}, mat = (k, e) => mats[k + e] || (mats[k + e] = e
+    ? new THREE.LineBasicMaterial({ color: COL[k], transparent: true, opacity: .95, depthTest: false, fog: false })
+    : new THREE.MeshBasicMaterial({ color: COL[k], transparent: true, opacity: k === 'X' ? .16 : .42, depthTest: false, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  const fmt = n => (n == null || n === '' || isNaN(+n)) ? '' : Math.round(+n).toLocaleString('en-US');
+  const box = $('#ust'), chipsU = $('#ustF'), card = $('#ucard');
+  function kOf(c) { const s = U.st && U.st[c]; return s ? (s.s === 'A' || s.s === 'R' ? s.s : 'S') : 'X'; }
+  function paint() {
+    if (!U.ready) return;
+    U.list.forEach(m => { const u = m.userData, k = kOf(u.c); m.material = mat(k, 0); m.children[0].material = mat(k, 1); m.visible = u.k === U.fl; });
+    U.g.visible = U.on && !!U.st;
+    const n = {}; U.list.forEach(m => { const u = m.userData; (n[u.k] = n[u.k] || { t: 0, a: 0 }).t++; if (kOf(u.c) === 'A') n[u.k].a++; });
+    chipsU.innerHTML = FL.filter(f => n[f[0]]).map(f => `<button data-f="${f[0]}" aria-pressed="${f[0] === U.fl}">${f[1]}<small>${n[f[0]].a} متاحة</small></button>`).join('');
+    $('#ustT').setAttribute('aria-pressed', U.on); $('#ustT').textContent = U.on ? 'إخفاء' : 'إظهار';
+  }
+  fetch('units.json').then(r => r.json()).then(J => {
+    J.u.forEach(u => {
+      const sh = new THREE.Shape(u.p.map(q => new THREE.Vector2(q[0], -q[1]))), g = new THREE.ExtrudeGeometry(sh, { depth: 3.2, bevelEnabled: false });
+      g.rotateX(-PI / 2); g.translate(0, u.y + .06, 0);
+      const m = new THREE.Mesh(g, mat('X', 0)), e = new THREE.LineSegments(new THREE.EdgesGeometry(g, 35), mat('X', 1));
+      m.renderOrder = 30; e.renderOrder = 31; m.frustumCulled = e.frustumCulled = false; m.userData = u; m.add(e); U.g.add(m); U.list.push(m);
+    });
+    U.ready = true; paint(); if (parent !== window) parent.postMessage({ type: 'ladera-ready' }, '*');
+  }).catch(e => console.warn('units', e.message));
+  addEventListener('message', e => {
+    if (e.source !== parent || !e.data || e.data.type !== 'ladera-status') return;
+    U.st = e.data.units || {}; box.hidden = false; paint();
+  });
+  chipsU.onclick = e => { const b = e.target.closest('button'); if (!b) return; U.fl = b.dataset.f; U.on = true; card.hidden = true; paint(); };
+  $('#ustT').onclick = () => { U.on = !U.on; card.hidden = true; paint(); };
+  // لمسة على وحدة (من غير سحب) بتفتح كارت بياناتها
+  const rc = new THREE.Raycaster(), pm = new THREE.Vector2(); let dn = null;
+  canvas.addEventListener('pointerdown', e => { dn = { x: e.clientX, y: e.clientY }; });
+  canvas.addEventListener('pointerup', e => {
+    if (!dn || Math.hypot(e.clientX - dn.x, e.clientY - dn.y) > 6 || !U.g.visible) { dn = null; return; } dn = null;
+    const b = canvas.getBoundingClientRect(); pm.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1); rc.setFromCamera(pm, camera);
+    const h = rc.intersectObjects(U.list.filter(m => m.visible), false)[0]; if (!h) { card.hidden = true; return; }
+    const u = h.object.userData, s = (U.st && U.st[u.c]) || {}, k = kOf(u.c), fl = (FL.find(f => f[0] === u.k) || [0, u.k])[1];
+    card.innerHTML = `<button class="x" aria-label="قفل">×</button><b>${u.c}</b><span class="st" style="--c:#${COL[k].toString(16).padStart(6, '0')}">${s.l || LBL[k]}</span><p>الدور: ${fl}${s.a ? ' · ' + fmt(s.a) + ' م²' : ''}</p>${s.p ? `<p class="pr">${fmt(s.p)} جنيه</p>` : ''}${k !== 'X' ? '<button class="go">تفاصيل الوحدة وحاسبة السداد</button>' : ''}`;
+    card.hidden = false;
+    card.querySelector('.x').onclick = () => { card.hidden = true; };
+    const go = card.querySelector('.go'); if (go) go.onclick = () => parent.postMessage({ type: 'ladera-open', code: u.c }, '*');
+  });
+}
